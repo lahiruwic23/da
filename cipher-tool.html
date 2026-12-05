@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Detectives – Cipher Tool</title>
+<style>
+:root{--bg:#f6f7f5;--card:#fff;--ink:#1d2428;--mut:#5b676d;--line:#d5dad8;--acc:#1f6f78;--acc2:#b4572e;--bad:#a3262a;--ok:#2d7a45}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14191b;--card:#1c2326;--ink:#e6eaea;--mut:#9aa7ab;--line:#33403f;--acc:#5fb6bf;--acc2:#e08a5e;--bad:#ff8a8d;--ok:#6fcf8a}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font:600 26px/1.2 Georgia,"Times New Roman",serif;margin:0 0 4px}
+h2{font:600 16px/1.3 Georgia,serif;margin:0 0 10px}
+p.sub{color:var(--mut);margin:0 0 18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);flex:1 1 180px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px}
+textarea{width:100%;min-height:150px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;resize:vertical}
+button{cursor:pointer;background:var(--card)}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--acc2);outline-offset:1px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+.msg{margin-top:10px;padding:9px 12px;border-radius:4px;border-left:4px solid var(--line);background:var(--bg);display:none}
+.msg.err{display:block;border-color:var(--bad);color:var(--bad)}
+.msg.ok{display:block;border-color:var(--ok);color:var(--ok)}
+.hint{font-size:12.5px;color:var(--mut)}
+.scroll{overflow:auto;max-height:380px;border:1px solid var(--line);border-radius:4px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;max-width:340px;word-break:break-word}
+th{position:sticky;top:0;background:var(--card)}
+td.s-ok{color:var(--ok)}td.s-err{color:var(--bad)}td.s-skip{color:var(--mut)}
+.hide{display:none!important}
+svg text{fill:var(--mut);font-size:10px}
+.legend span{display:inline-block;width:10px;height:10px;margin:0 4px 0 12px;border-radius:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>Cipher Tool</h1>
+<p class="sub">Encrypt or decrypt messages from the communication records. Everything runs in your browser; nothing is uploaded and no keys are stored.</p>
+
+<section>
+<h2>1. Load messages</h2>
+<div class="row">
+<label>Upload a CSV or TXT file<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain"></label>
+<label>Or type or paste text below<span class="hint">Pasted DD1: and DD2. messages are recognized when decrypting.</span></label>
+</div>
+<textarea id="typed" placeholder="Type or paste text here" style="margin-top:10px"></textarea>
+<div id="csvbox" class="hide">
+<div class="row" style="margin-top:12px">
+<label>Message column<select id="col"></select></label>
+<label>MessageID column<select id="idcol"></select></label>
+<span class="hint" id="rowinfo"></span>
+</div>
+<div class="row" style="margin-top:8px">
+<button id="selAll" type="button">Select all rows</button>
+<button id="selNone" type="button">Select none</button>
+<button id="selDD" type="button">Select DD1/DD2 rows</button>
+</div>
+<div class="scroll"><table id="preview"></table></div>
+</div>
+</section>
+
+<section>
+<h2>2. Choose cipher and action</h2>
+<div class="row">
+<label>Cipher<select id="cipher"><option value="vig">Vigenère</option><option value="aes">AES-256-GCM</option><option value="cae">Caesar</option></select></label>
+<label>Action<select id="action"><option value="enc">Encrypt</option><option value="dec">Decrypt</option></select></label>
+<label id="keywrap"><span id="keylabel">Key (letters only)</span><input id="key" type="password" autocomplete="off" spellcheck="false"></label>
+<label style="flex:0 0 auto"><span>&nbsp;</span><span><input type="checkbox" id="show"> Show key</span></label>
+</div>
+<div class="row" style="margin-top:8px">
+<label id="ddwrap" style="flex:0 0 auto;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="dd1" checked> Add the DD1: prefix when encrypting (Vigenère)</label>
+<button class="go" id="run" type="button">Run</button>
+</div>
+<div id="note" class="hint" style="margin-top:8px"></div>
+<div id="msg" class="msg" role="status"></div>
+</section>
+
+<section>
+<h2>3. Original and result</h2>
+<div id="single" class="two">
+<div><label>Original<textarea id="orig" readonly></textarea></label></div>
+<div><label>Result<textarea id="res" readonly></textarea></label></div>
+</div>
+<div id="csvres" class="hide"><div class="scroll"><table id="rtable"></table></div></div>
+<div class="row" style="margin-top:10px">
+<button id="copy" type="button">Copy result</button>
+<button id="clear" type="button">Clear</button>
+<button id="dcsv" type="button">Download CSV</button>
+<button id="dtxt" type="button">Download TXT</button>
+</div>
+</section>
+
+<section>
+<h2>4. Letter frequency (A–Z), before and after Vigenère encryption</h2>
+<p class="hint" id="chartnote">Run a Vigenère encryption to see the comparison.</p>
+<div class="legend hint"><span style="background:var(--acc)"></span>Before (plaintext)<span style="background:var(--acc2)"></span>After (ciphertext)</div>
+<div style="overflow-x:auto"><svg id="chart" viewBox="0 0 780 240" width="100%" style="min-width:560px" role="img" aria-label="Bar chart of A to Z letter percentages before and after Vigenère encryption"></svg></div>
+</section>
+</main>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var state={rows:null,head:[],sel:{},out:null,fileName:"messages",single:""};
+
+/* ---------- CSV ---------- */
+function parseCSV(t){var r=[],row=[],f="",q=false,i=0;t=t.replace(/^\uFEFF/,"");
+for(;i<t.length;i++){var c=t[i];
+if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+else if(c=='"')q=true;else if(c==","){row.push(f);f=""}
+else if(c=="\n"||c=="\r"){if(c=="\r"&&t[i+1]=="\n")i++;row.push(f);r.push(row);row=[];f=""}
+else f+=c}
+if(f!==""||row.length){row.push(f);r.push(row)}
+return r.filter(function(x){return x.length>1||x[0]!==""})}
+function esc(v){v=v==null?"":String(v);return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function toCSV(h,rows){return [h].concat(rows).map(function(r){return r.map(esc).join(",")}).join("\r\n")}
+
+/* ---------- Vigenère / Caesar ---------- */
+function shiftText(t,ks,d){var o="",i=0;
+for(var n=0;n<t.length;n++){var c=t.charCodeAt(n),b=c>=65&&c<=90?65:c>=97&&c<=122?97:0;
+if(!b){o+=t[n];continue}
+var s=ks[i%ks.length]*d;i++;o+=String.fromCharCode((c-b+s%26+26)%26+b)}
+return o}
+function vigKey(k){k=k.trim();if(!k)throw new Error("Invalid key: enter a Vigenère key.");
+if(!/^[A-Za-z]+$/.test(k))throw new Error("Invalid key: a Vigenère key may contain letters A–Z only.");
+return k.toLowerCase().split("").map(function(c){return c.charCodeAt(0)-97})}
+function caeKey(k){if(!/^\s*\d+\s*$/.test(k)||+k<1||+k>25)throw new Error("Invalid key: a Caesar shift must be a whole number from 1 to 25.");return [+k]}
+
+/* ---------- AES-256-GCM ---------- */
+function hex2b(h){var a=new Uint8Array(h.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a}
+function b2hex(a){return Array.from(a,function(x){return ("0"+x.toString(16)).slice(-2)}).join("")}
+function b64u(a){var s="";a.forEach(function(x){s+=String.fromCharCode(x)});return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function unb64u(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw new Error("Invalid format: the ciphertext part is not base64url.");
+s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a}
+function aesKey(k,usage){k=k.trim();
+if(!/^[0-9a-fA-F]{64}$/.test(k))throw new Error("Invalid key: AES-256 needs exactly 64 hexadecimal characters (32 bytes).");
+if(!(window.crypto&&crypto.subtle))throw new Error("This browser blocks Web Crypto. Open the page over HTTPS or localhost.");
+return crypto.subtle.importKey("raw",hex2b(k),"AES-GCM",false,[usage])}
+function aesEnc(text,k,id){return aesKey(k,"encrypt").then(function(key){
+var iv=crypto.getRandomValues(new Uint8Array(12));
+return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,tagLength:128},key,new TextEncoder().encode(text)).then(function(buf){
+var all=new Uint8Array(buf),ct=all.slice(0,all.length-16),tag=all.slice(all.length-16);
+return "DD2."+(id||"TEXT")+"."+b2hex(iv)+"."+b2hex(tag)+"."+b64u(ct)})})}
+function aesDec(text,k,id){text=text.trim();
+if(text.indexOf("DD2.")!==0)return Promise.reject(new Error("Invalid format: AES messages must start with DD2."));
+var p=text.split(".");
+if(p.length!==5)return Promise.reject(new Error("Invalid format: expected DD2.MessageID.IV.Tag.Ciphertext (5 parts), found "+p.length+"."));
+if(!/^[0-9a-fA-F]{24}$/.test(p[2]))return Promise.reject(new Error("Invalid format: the IV must be 24 hex characters (12 bytes)."));
+if(!/^[0-9a-fA-F]{32}$/.test(p[3]))return Promise.reject(new Error("Invalid format: the tag must be 32 hex characters (16 bytes)."));
+var ct;try{ct=unb64u(p[4])}catch(e){return Promise.reject(e)}
+return aesKey(k,"decrypt").then(function(key){
+var data=new Uint8Array(ct.length+16);data.set(ct);data.set(hex2b(p[3]),ct.length);
+var iv=hex2b(p[2]),enc=new TextEncoder();
+function attempt(aad){var o={name:"AES-GCM",iv:iv,tagLength:128};if(aad)o.additionalData=enc.encode(aad);
+return crypto.subtle.decrypt(o,key,data)}
+/* the reference page may or may not bind the MessageID as AAD, so try both */
+return attempt(null).catch(function(){return attempt(p[1])}).catch(function(){return attempt(id)}).then(function(b){return new TextDecoder().decode(b)},
+function(){throw new Error("AES authentication failed: wrong key, or the message was altered.")})})}
+
+/* ---------- dispatcher ---------- */
+function runOne(text,id){
+var c=$("cipher").value,a=$("action").value,k=$("key").value;
+if(c==="aes")return a==="enc"?aesEnc(text,k,id):aesDec(text,k,id);
+try{var ks=c==="vig"?vigKey(k):caeKey(k);
+if(a==="enc"){var r=shiftText(text,ks,1);if(c==="vig"&&$("dd1").checked)r="DD1:"+r;return Promise.resolve(r)}
+var t=text;
+if(c==="vig"){if(/^DD2\./.test(t.trim()))throw new Error("Invalid format: this is a DD2 (AES) message. Choose AES-256-GCM.");
+if(/^DD1:/.test(t))t=t.slice(4)}
+return Promise.resolve(shiftText(t,ks,-1))}catch(e){return Promise.reject(e)}}
+
+/* ---------- UI ---------- */
+function msg(t,k){var m=$("msg");m.textContent=t;m.className="msg "+(k||"")}
+function syncUI(){var c=$("cipher").value;
+$("keylabel").textContent=c==="aes"?"Key (64 hex characters)":c==="cae"?"Shift (1 to 25)":"Key (letters only)";
+$("key").type=$("show").checked?"text":"password";
+$("ddwrap").style.display=c==="vig"&&$("action").value==="enc"?"flex":"none";
+$("note").textContent=c==="aes"?"Format: DD2.MessageID.IV.Tag.Ciphertext (IV and tag in hex, ciphertext in base64url).":c==="vig"?"Format: DD1: followed by the Vigenère text. Case and punctuation are kept, and only letters use the key.":"Caesar shifts every letter by a fixed amount and keeps case and punctuation."}
+["cipher","action","show"].forEach(function(i){$(i).addEventListener("change",syncUI)});syncUI();
+
+function fillSel(el,h,pref){el.innerHTML="";h.forEach(function(x,i){var o=document.createElement("option");o.value=i;o.textContent=x;el.appendChild(o)});
+var j=h.findIndex(function(x){return pref.test(x)});if(j>=0)el.value=j}
+function drawPreview(){var t=$("preview"),mc=+$("col").value,h="<tr><th></th><th>#</th>"+state.head.map(function(x){return "<th>"+x.replace(/</g,"&lt;")+"</th>"}).join("")+"</tr>";
+t.innerHTML=h+state.rows.map(function(r,i){return "<tr><td><input type=checkbox data-i='"+i+"' "+(state.sel[i]?"checked":"")+"></td><td>"+(i+1)+"</td>"+r.map(function(c,j){c=String(c).replace(/</g,"&lt;");return "<td"+(j===mc?" style='font-weight:600'":"")+">"+(c.length>140?c.slice(0,140)+"…":c)+"</td>"}).join("")+"</tr>"}).join("");
+count()}
+function count(){var n=Object.keys(state.sel).filter(function(k){return state.sel[k]}).length;$("rowinfo").textContent=n+" of "+state.rows.length+" rows selected"}
+$("preview").addEventListener("change",function(e){var i=e.target.getAttribute("data-i");if(i!==null){state.sel[i]=e.target.checked;count()}});
+function selectBy(f){state.rows.forEach(function(r,i){state.sel[i]=f(r)});drawPreview()}
+$("selAll").onclick=function(){selectBy(function(){return true})};
+$("selNone").onclick=function(){selectBy(function(){return false})};
+$("selDD").onclick=function(){var c=+$("col").value;selectBy(function(r){return /^DD[12][:.]/.test(r[c]||"")})};
+$("col").onchange=drawPreview;
+
+$("file").addEventListener("change",function(e){var f=e.target.files[0];if(!f)return;
+if(!/\.(csv|txt)$/i.test(f.name)){msg("Unsupported file: upload a .csv or .txt file.","err");return}
+var rd=new FileReader();rd.onerror=function(){msg("The file could not be read.","err")};
+rd.onload=function(){state.fileName=f.name.replace(/\.[^.]+$/,"");state.out=null;
+if(/\.txt$/i.test(f.name)){$("typed").value=rd.result;$("csvbox").classList.add("hide");state.rows=null;msg("Loaded "+f.name+" as text.","ok");return}
+var d=parseCSV(rd.result);if(d.length<2){msg("This CSV has no data rows.","err");return}
+state.head=d[0];state.rows=d.slice(1).map(function(r){while(r.length<state.head.length)r.push("");return r});state.sel={};
+fillSel($("col"),state.head,/^(content|message|text|body)$/i);fillSel($("idcol"),state.head,/message.?id/i);
+$("csvbox").classList.remove("hide");$("typed").value="";
+var c=+$("col").value;selectBy(function(r){return /^DD[12][:.]/.test(r[c]||"")});
+msg("Loaded "+state.rows.length+" rows. DD1/DD2 rows are pre-selected.","ok")};
+rd.readAsText(f)});
+
+function setView(csv){$("single").classList.toggle("hide",csv);$("csvres").classList.toggle("hide",!csv)}
+function drawResultTable(){var h=state.head.concat(["Cipher_Result","Cipher_Status"]),mc=+$("col").value;
+$("rtable").innerHTML="<tr>"+h.map(function(x){return "<th>"+x.replace(/</g,"&lt;")+"</th>"}).join("")+"</tr>"+state.out.map(function(r){
+var st=r[r.length-1],cl=st==="Processed"?"s-ok":st==="Skipped"?"s-skip":"s-err";
+return "<tr>"+r.map(function(c,j){c=String(c).replace(/</g,"&lt;");if(c.length>160)c=c.slice(0,160)+"…";return j===r.length-1?"<td class='"+cl+"'>"+c+"</td>":"<td>"+c+"</td>"}).join("")+"</tr>"}).join("")}
+
+$("run").onclick=function(){msg("");
+var csv=!!state.rows&&!$("typed").value.trim()||(!!state.rows&&!$("typed").value);
+if(csv){var mc=+$("col").value,ic=+$("idcol").value,sel=state.rows.map(function(r,i){return state.sel[i]});
+if(!sel.some(Boolean)){msg("Select at least one row to process.","err");return}
+var action=$("action").value==="enc"?"encrypted":"decrypted";
+var jobs=state.rows.map(function(r,i){if(!sel[i])return Promise.resolve(r.concat(["","Skipped"]));
+return runOne(r[mc],r[ic]).then(function(x){return r.concat([x,"Processed"])},function(e){return r.concat(["","Error: "+e.message])})});
+Promise.all(jobs).then(function(o){state.out=o;setView(true);drawResultTable();
+var ok=o.filter(function(r){return r[r.length-1]==="Processed"}).length,bad=o.filter(function(r){return /^Error/.test(r[r.length-1])}).length;
+msg(ok+" row(s) "+action+(bad?", "+bad+" failed (see the Cipher_Status column)":"")+".",bad&&!ok?"err":"ok");
+var b=[],a=[];o.forEach(function(r){if(r[r.length-1]==="Processed"){b.push(r[mc]);a.push(r[r.length-2])}});
+chart(b.join(" "),a.join(" "))})}
+else{var t=$("typed").value;if(!t.trim()){msg("Enter text or upload a file first.","err");return}
+setView(false);$("orig").value=t;$("res").value="";
+runOne(t,null).then(function(x){$("res").value=x;state.single=x;msg("Done.","ok");chart(t,x)},function(e){msg(e.message,"err")})}};
+
+function freq(t){var c=new Array(26).fill(0),n=0;for(var i=0;i<t.length;i++){var x=t.charCodeAt(i)|32;if(x>=97&&x<=122){c[x-97]++;n++}}
+return c.map(function(v){return n?v/n*100:0})}
+function chart(before,after){var s=$("chart"),isV=$("cipher").value==="vig";
+$("chartnote").textContent=isV?($("action").value==="enc"?"Plaintext letters (before) compared with Vigenère ciphertext (after). A flatter profile means the key is hiding the language pattern.":"Ciphertext letters (before) compared with the decrypted text (after)."):"This chart appears when the Vigenère cipher is selected.";
+if(!isV){s.innerHTML="";return}
+if($("action").value==="enc")after=after.replace(/^DD1:/gm,"");
+var A=freq(before),B=freq(after),m=Math.max.apply(null,A.concat(B,[5])),W=780,H=240,L=34,bw=(W-L-10)/26,g="";
+for(var k=0;k<=4;k++){var v=m*k/4,y=200-v/m*170;g+="<line x1='"+L+"' x2='"+(W-6)+"' y1='"+y+"' y2='"+y+"' stroke='var(--line)'/><text x='"+(L-4)+"' y='"+(y+3)+"' text-anchor='end'>"+v.toFixed(1)+"%</text>"}
+for(var i=0;i<26;i++){var x=L+i*bw,h1=A[i]/m*170,h2=B[i]/m*170,ch=String.fromCharCode(65+i);
+g+="<rect x='"+(x+2)+"' y='"+(200-h1)+"' width='"+(bw/2-2)+"' height='"+h1+"' fill='var(--acc)'><title>"+ch+" before: "+A[i].toFixed(2)+"%</title></rect>"+
+"<rect x='"+(x+bw/2)+"' y='"+(200-h2)+"' width='"+(bw/2-2)+"' height='"+h2+"' fill='var(--acc2)'><title>"+ch+" after: "+B[i].toFixed(2)+"%</title></rect>"+
+"<text x='"+(x+bw/2)+"' y='216' text-anchor='middle'>"+ch+"</text>"}
+s.innerHTML=g}
+
+$("copy").onclick=function(){var t=state.out&&$("csvres").className.indexOf("hide")<0?state.out.map(function(r){return r[r.length-2]}).filter(Boolean).join("\n"):$("res").value;
+if(!t){msg("Nothing to copy yet. Run a cipher first.","err");return}
+(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){msg("Copied to the clipboard.","ok")},function(){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();try{document.execCommand("copy");msg("Copied to the clipboard.","ok")}catch(e){msg("Copy failed. Select the result and copy it manually.","err")}a.remove()})};
+$("clear").onclick=function(){$("typed").value="";$("orig").value="";$("res").value="";$("file").value="";state.rows=null;state.out=null;state.single="";
+$("csvbox").classList.add("hide");$("rtable").innerHTML="";setView(false);$("chart").innerHTML="";msg("Cleared.","ok")};
+function dl(name,txt,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+txt],{type:type}));a.download=name;document.body.appendChild(a);a.click();a.remove()}
+$("dcsv").onclick=function(){if(state.out&&$("csvres").className.indexOf("hide")<0){dl(state.fileName+"_processed.csv",toCSV(state.head.concat(["Cipher_Result","Cipher_Status"]),state.out),"text/csv");return}
+if(!$("res").value){msg("Nothing to download yet. Run a cipher first.","err");return}
+dl("result.csv",toCSV(["Original","Result"],[[$("orig").value,$("res").value]]),"text/csv")};
+$("dtxt").onclick=function(){if(state.out&&$("csvres").className.indexOf("hide")<0){dl(state.fileName+"_processed.txt",state.out.filter(function(r){return r[r.length-1]==="Processed"}).map(function(r){return r[0]+"\t"+r[r.length-2]}).join("\n"),"text/plain");return}
+if(!$("res").value){msg("Nothing to download yet. Run a cipher first.","err");return}
+dl("result.txt",$("res").value,"text/plain")};
+})();
+</script>
+</body>
+</html>
